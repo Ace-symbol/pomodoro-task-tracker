@@ -42,6 +42,7 @@
       >
         跳过
       </button>
+
     </div>
     
     <div class="mode-selector">
@@ -93,12 +94,16 @@ const modes: Mode[] = [
 ]
 
 const currentMode = ref('pomodoro')
+// 时间相关变量
 const timeLeft = ref(modes[0].duration)
 const isRunning = ref(false)
 const isTransitioning = ref(false)
 const completedPomodoros = ref(0)
 const totalFocusTime = ref(0)
 
+// 添加时间戳变量用于准确计时
+let startTime: number | null = null
+let pausedTime = 0
 let interval: number | null = null
 
 const currentModeConfig = computed(() => 
@@ -129,13 +134,22 @@ const toggleTimer = () => {
 
 const startTimer = () => {
   isRunning.value = true
+  startTime = Date.now() - pausedTime
+  
   interval = window.setInterval(() => {
-    if (timeLeft.value > 0) {
-      timeLeft.value--
-    } else {
+    // 计算已经过去的时间
+    const elapsed = Date.now() - (startTime || 0)
+    const totalTime = currentModeConfig.value.duration * 1000 // 转换为毫秒
+    
+    // 计算剩余时间
+    const remaining = Math.max(0, totalTime - elapsed)
+    timeLeft.value = Math.ceil(remaining / 1000)
+    
+    // 检查是否完成
+    if (remaining <= 0) {
       completeTimer()
     }
-  }, 1000)
+  }, 100) // 更频繁地更新，提高精度
 }
 
 const pauseTimer = () => {
@@ -143,12 +157,19 @@ const pauseTimer = () => {
   if (interval) {
     clearInterval(interval)
     interval = null
+    
+    // 保存已经过去的时间
+    if (startTime) {
+      pausedTime = Date.now() - startTime
+    }
   }
 }
 
 const resetTimer = () => {
   pauseTimer()
   timeLeft.value = currentModeConfig.value.duration
+  startTime = null
+  pausedTime = 0
 }
 
 const setMode = (mode: string) => {
@@ -157,6 +178,8 @@ const setMode = (mode: string) => {
   pauseTimer()
   currentMode.value = mode
   timeLeft.value = modes.find(m => m.name === mode)?.duration || modes[0].duration
+  startTime = null
+  pausedTime = 0
 }
 
 const skipMode = () => {
@@ -219,10 +242,84 @@ const showNotification = () => {
   }
 }
 
+// 处理窗口焦点变化
+const handleVisibilityChange = () => {
+  if (isRunning.value) {
+    console.log('Visibility change detected, document.hidden:', document.hidden)
+    // 如果窗口重新获得焦点，重新计算时间
+    if (!document.hidden && startTime) {
+      // 重新计算已经过去的时间
+      const elapsed = Date.now() - startTime
+      const totalTime = currentModeConfig.value.duration * 1000
+      const remaining = Math.max(0, totalTime - elapsed)
+      const oldTimeLeft = timeLeft.value
+      timeLeft.value = Math.ceil(remaining / 1000)
+      
+      console.log(`Time recalculated: old=${oldTimeLeft}s, new=${timeLeft.value}s, elapsed=${Math.round(elapsed/1000)}s`)
+      
+      // 如果已经超时，立即完成
+      if (remaining <= 0) {
+        completeTimer()
+      }
+    }
+  }
+}
+
 // 请求通知权限
 onMounted(() => {
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission()
+  }
+  
+  // 添加页面可见性变化监听
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  
+  // 如果在Electron环境中，添加窗口状态监听
+  if (window.electronAPI) {
+    // 监听窗口最小化事件
+    window.electronAPI.onWindowMinimized(() => {
+      console.log('Window minimized event received')
+    })
+    
+    // 监听窗口恢复事件
+    window.electronAPI.onWindowRestored(() => {
+      console.log('Window restored event received')
+      if (isRunning.value && startTime) {
+        // 窗口恢复时重新校准时间
+        const elapsed = Date.now() - startTime
+        const totalTime = currentModeConfig.value.duration * 1000
+        const remaining = Math.max(0, totalTime - elapsed)
+        const oldTimeLeft = timeLeft.value
+        timeLeft.value = Math.ceil(remaining / 1000)
+        
+        console.log(`Time recalculated on restore: old=${oldTimeLeft}s, new=${timeLeft.value}s, elapsed=${Math.round(elapsed/1000)}s`)
+        
+        // 如果已经超时，立即完成
+        if (remaining <= 0) {
+          completeTimer()
+        }
+      }
+    })
+    
+    // 监听窗口焦点事件
+    window.electronAPI.onWindowFocused(() => {
+      console.log('Window focused event received')
+      if (isRunning.value && startTime) {
+        // 窗口获得焦点时重新校准时间
+        const elapsed = Date.now() - startTime
+        const totalTime = currentModeConfig.value.duration * 1000
+        const remaining = Math.max(0, totalTime - elapsed)
+        const oldTimeLeft = timeLeft.value
+        timeLeft.value = Math.ceil(remaining / 1000)
+        
+        console.log(`Time recalculated on focus: old=${oldTimeLeft}s, new=${timeLeft.value}s, elapsed=${Math.round(elapsed/1000)}s`)
+        
+        // 如果已经超时，立即完成
+        if (remaining <= 0) {
+          completeTimer()
+        }
+      }
+    })
   }
 })
 
@@ -230,6 +327,9 @@ onUnmounted(() => {
   if (interval) {
     clearInterval(interval)
   }
+  
+  // 移除页面可见性变化监听
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
 
@@ -325,7 +425,7 @@ onUnmounted(() => {
 }
 
 .mode-selector {
-  margin-top: 20px;
+    margin-top: 20px;
 }
 
 .mode-buttons {

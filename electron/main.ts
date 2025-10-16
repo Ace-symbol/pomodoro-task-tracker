@@ -32,6 +32,29 @@ function createWindow() {
     },
   })
 
+  // 在开发环境中打开开发者工具
+  if (process.env.NODE_ENV === 'development') {
+    win.webContents.openDevTools()
+  }
+
+  // 监听窗口最小化事件
+  win.on('minimize', () => {
+    // 通知渲染进程窗口已最小化
+    win?.webContents.send('window-minimized')
+  })
+  
+  // 监听窗口恢复事件
+  win.on('restore', () => {
+    // 通知渲染进程窗口已恢复
+    win?.webContents.send('window-restored')
+  })
+  
+  // 监听窗口焦点事件
+  win.on('focus', () => {
+    // 通知渲染进程窗口已获得焦点
+    win?.webContents.send('window-focused')
+  })
+
   // Test active push message to Renderer-process.
   win.webContents.on('did-finish-load', () => {
     win?.webContents.send('main-process-message', (new Date).toLocaleString())

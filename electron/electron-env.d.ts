@@ -24,4 +24,11 @@ declare namespace NodeJS {
 // Used in Renderer process, expose in `preload.ts`
 interface Window {
   ipcRenderer: import('electron').IpcRenderer
+  
+  // Window event API
+  electronAPI: {
+    onWindowMinimized: (callback: () => void) => void
+    onWindowRestored: (callback: () => void) => void
+    onWindowFocused: (callback: () => void) => void
+  }
 }

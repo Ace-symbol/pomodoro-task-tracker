@@ -22,3 +22,16 @@ contextBridge.exposeInMainWorld('ipcRenderer', {
   // You can expose other APTs you need here.
   // ...
 })
+
+// --------- Expose window event API to the Renderer process ---------
+contextBridge.exposeInMainWorld('electronAPI', {
+  onWindowMinimized: (callback: () => void) => {
+    ipcRenderer.on('window-minimized', callback)
+  },
+  onWindowRestored: (callback: () => void) => {
+    ipcRenderer.on('window-restored', callback)
+  },
+  onWindowFocused: (callback: () => void) => {
+    ipcRenderer.on('window-focused', callback)
+  }
+})
